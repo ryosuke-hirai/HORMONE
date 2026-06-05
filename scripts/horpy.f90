@@ -77,12 +77,14 @@ end subroutine setup_python
 subroutine read_gridfile(gridfile)
 
  use readbin_mod
+ use metric_mod
 
  character(len=*),intent(in):: gridfile
 
 !-----------------------------------------------------------------------------
 
  call readgrid(gridfile)
+ call metric
 
  return
 end subroutine read_gridfile
