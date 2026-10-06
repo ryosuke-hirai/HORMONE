@@ -233,10 +233,7 @@ endif
      eint(i,j,k) = eos_e(d(i,j,k),p(i,j,k),T(i,j,k),imu(i,j,k),&
                          spc(1,i,j,k),spc(2,i,j,k))
     end select
-    e   (i,j,k) = eint(i,j,k) &
-                + 0.5d0*( d(i,j,k)*&
-                         ( v1(i,j,k)**2+v2(i,j,k)**2+v3(i,j,k)**2 )&
-                         + b1(i,j,k)**2+b2(i,j,k)**2+b3(i,j,k)**2 )
+    e   (i,j,k) = get_etot_from_eint(i,j,k)
    end do
   end do
  end do
@@ -507,10 +504,10 @@ endif
      eint(i,j,k) = eos_e(d(i,j,k),p(i,j,k),T(i,j,k),imu(i,j,k),&
                          spc(1,i,j,k),spc(2,i,j,k))
     end select
-    e   (i,j,k) = eint(i,j,k) &
-                + 0.5d0*( d(i,j,k)*&
-                         ( v1(i,j,k)**2+v2(i,j,k)**2+v3(i,j,k)**2 )&
-                         + b1(i,j,k)**2+b2(i,j,k)**2+b3(i,j,k)**2 )
+    e   (i,j,k) =  get_etot_from_eint(i,j,k) 
+!!$                + 0.5d0*( d(i,j,k)*&
+!!$                         ( v1(i,j,k)**2+v2(i,j,k)**2+v3(i,j,k)**2 )&
+!!$                         + b1(i,j,k)**2+b2(i,j,k)**2+b3(i,j,k)**2 )
    end do
   end do
  end do
@@ -683,6 +680,7 @@ endif
     end do
    end do
   end do
+!$omp end do
 
  case(10) x2_inner_vector ! Flux -----------------------------------------
 
@@ -868,7 +866,7 @@ endif
     end do
    end do
   end do
-
+!$omp end do
  case(10) x2_outer_vector ! Flux -----------------------------------------
 
  case default x2_outer_vector ! Error ------------------------------------
@@ -1135,7 +1133,7 @@ endif
     end do
    end do
   end do
-
+!$omp end do
  case(10) x3_inner_vector ! Flux -----------------------------------------
 
  case default x3_inner_vector ! Error ------------------------------------
