@@ -128,7 +128,7 @@ fi
 
 echo "Installing horpy.so into $SITE_PACKAGES_DIR ..."
 mv horpy*.so "$SITE_PACKAGES_DIR/horpy.so"
-#rm $SCRIPT_DIR/horpy.pyf
+rm $SCRIPT_DIR/horpy.pyf
 
 echo "✅ Installed horpy.so to virtual environment site-packages"
 
