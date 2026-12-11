@@ -1,3 +1,11 @@
+! Detect PETSc version and change names of subroutines appropriately
+#include "petscversion.h"
+
+#if PETSC_VERSION_GE(3,23,0)
+#define VecGetArrayF90     VecGetArray
+#define VecRestoreArrayF90 VecRestoreArray
+#endif
+
 module petsc_solver_mod
 #ifdef USE_PETSC
 #include <petsc/finclude/petsc.h>
