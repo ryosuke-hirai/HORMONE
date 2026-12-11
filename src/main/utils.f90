@@ -10,22 +10,22 @@ contains
   real(8):: s, x_reduced, cosx
   integer:: sign_factor
 
-! Reduce x to [0, 2π] using periodicity
+! Reduce x to [0, 2pi] using periodicity
   x_reduced = modulo(x,2d0*pi)
 
-! Reduce to [0, π] and keep track of sign
+! Reduce to [0, pi] and keep track of sign
   sign_factor = 1
   if (x_reduced > pi) then
    x_reduced = 2d0*pi - x_reduced
    sign_factor = -1
   end if
 
-! Reduce to [0, π/2] using symmetry sin(π - x) = sin(x)
+! Reduce to [0, pi/2] using symmetry sin(pi - x) = sin(x)
   if (x_reduced > 0.5d0*pi) then
    x_reduced = pi - x_reduced
   end if
 
-! Reduce to [0, π/4] using sin(x) = cos(π/2 - x) and cos(x) = sin(π/2 - x)
+! Reduce to [0, pi/4] using sin(x) = cos(pi/2 - x) and cos(x) = sin(pi/2 - x)
   if (x_reduced > 0.25d0*pi) then
    cosx = sine_taylor(0.5d0*pi-x_reduced)
    s = dble(sign_factor) * sqrt(1d0-cosx*cosx)
@@ -428,12 +428,14 @@ subroutine gravpot1d
   ! No need to continue if we are at the innermost shell
   if (i==is_global) exit
 
-  ! Compute and update the exterior contribution to the gravitational potential for the next shell
+  ! Compute and update the exterior contribution to the gravitational
+  ! potential for the next shell
 
   shell_mass = 0d0
   shell_volume = 0d0
 
-  ! Loop over each cell in the shell, adding to counters if the cell is in the current mpi task
+  ! Loop over each cell in the shell, adding to counters if the cell is in
+  ! the current mpi task
   if (is<=i .and. i<=ie) then
     do j = js, je
       do k = ks, ke
@@ -448,7 +450,8 @@ subroutine gravpot1d
   call allreduce_mpi('sum',shell_volume)
   shell_density = shell_mass / shell_volume
 
-  phi_external = phi_external - shell_density * x1(i)*dxi1(i)  ! (This should now be the same value on each MPI task...)
+  phi_external = phi_external - shell_density * x1(i)*dxi1(i)
+  ! (This should now be the same value on each MPI task...)
 
  end do
 

@@ -103,6 +103,7 @@ subroutine read_gridfile(gridfile)
 !-----------------------------------------------------------------------------
 
  call readgrid(gridfile)
+ call metric
 
  idxi1(gis-1:gie+2)=1d0/dxi1(gis-1:gie+2)
  idx1 (gis-1:gie+2)=1d0/dx1 (gis-1:gie+2)
