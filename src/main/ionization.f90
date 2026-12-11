@@ -3,13 +3,13 @@ module ionization_mod
 
  real(8),allocatable,public,dimension(:):: eion
  real(8),allocatable,private,dimension(:):: logeion, &
-                                       arec, brec, crec, drec, arec1c, brec1c
- real(8),private:: frec, edge, tanh_c, dtanh_c, Trot, Tvib, sigrot, sigvib
+                                       arec, brec, crec, drec
+ real(8),private:: frec, tanh_c, dtanh_c, Trot, Tvib, sigrot, sigvib
  real(8),parameter,private:: tanh_edge = 3.64673859532966d0, &
                              sigm_edge = 1.43713233658279d0
 
  public::ionization_setup,get_xion,get_erec,get_imurec,get_erec_cveff
- private::rapid_tanh,rapid_dtanh,arec1,brec1,rapid_sigm,cvmol,get_cveff,imurec1
+ private::rapid_tanh,rapid_dtanh,rapid_sigm,cvmol,get_cveff,imurec1
 
 contains
 ! **************************************************************************
@@ -68,8 +68,8 @@ contains
 
   if(allocated(eion))return ! skip if already called
 
-  allocate( eion(1:4), arec(2:4), brec(2:4), crec(1:4), drec(1:4),&
-            arec1c(1:2), brec1c(1:2), logeion(1:4) )
+  allocate( eion(1:4), arec(1:4), brec(1:4), crec(1:4), drec(1:4),&
+            logeion(1:4) )
 
   eion(1) = 4.36d12   ! H2   [erg/mol]
   eion(2) = 1.312d13  ! HI   [erg/mol]
@@ -79,14 +79,10 @@ contains
 
 ! These fitting parameters are tuned for eosDT in the range X=0.6-0.8
   frec = 0.005d0
-  arec(2:4) = [ 0.821d0, 0.829d0, 0.846d0 ]
-  brec(2:4) = [ 0.055d0, 0.055d0, 0.055d0 ]
+  arec(1:4) = [ 0.753d0, 0.821d0, 0.829d0, 0.846d0 ]
+  brec(1:4) = [ 0.055d0, 0.055d0, 0.055d0, 0.055d0 ]
   crec(1:4) = [ 0.02d0, 0.025d0, 0.015d0, 0.015d0 ]
   drec(1:4) = [ 0.05d0, 0.05d0, 0.05d0, 0.05d0 ]
-
-  arec1c(1:2) = [ log10(3500d0)/logeion(1), 0.753d0 ]
-  brec1c(1:2) = [ 0d0, 0.055d0 ]
-  edge = -9.4d0
 
 ! Parameter for rapid tanh function
   x=tanh_edge
@@ -102,30 +98,6 @@ contains
 
   return
  end subroutine ionization_setup
-! ***************************************************************************
- pure function arec1(x)
-! molecular hydrogen fit coefficients
-  real(8),intent(in):: x ! logd
-  real(8):: arec1
-
-  if(x<edge)then
-   arec1 = arec1c(1)
-  else
-   arec1 = arec1c(2)
-  end if
- end function arec1
-! ***************************************************************************
- pure function brec1(x)
-! molecular hydrogen fit coefficients
-  real(8),intent(in):: x
-  real(8):: brec1
-
-  if(x<edge)then
-   brec1 = brec1c(1)
-  else
-   brec1 = brec1c(2)
-  end if
- end function brec1
 ! ***************************************************************************
  pure function cvmol(lnT)
 ! molecular hydrogen specific heat capacity
@@ -169,22 +141,17 @@ contains
 
   Yfac = 1d0-frec*Y
 
-  Ttra (1)   = arec1(logd)*logeion(1)+brec1(logd)*logQ
-  Ttra (2:4) = Yfac*arec(2:4)*logeion(2:4)+brec(2:4)*logQ
+  Ttra (1:4) = Yfac*arec(1:4)*logeion(1:4)+brec(1:4)*logQ
   width(1:4) = Ttra(1:4)*crec(1:4)*(1d0+drec(1:4)*logQ)
   arg  (1:4) = (logT-Ttra(1:4))/width(1:4)
 
   xion(1:4) = 0.5d0*(rapid_tanh(arg(1:4))+1d0)
 
   if(present(dxion))then
-   dxion(1) = ( width(1)*(1d0+2d0*brec1(logd)) &
-                + 2d0*crec(1)*(logT-Ttra(1))&
-                  *(brec1(logd)*(1d0+drec(1)*logQ)+drec(1)*Ttra(1)) )&
-              / (2d0*T*width(1)*width(1)) * rapid_dtanh(arg(1))
-   dxion(2:4) = ( width(2:4)*(1d0+2d0*brec(2:4)) &
-                 + 2d0*crec(2:4)*(logT-Ttra(2:4))&
-                   *(brec(2:4)*(1d0+drec(2:4)*logQ)+drec(2:4)*Ttra(2:4)) )&
-                / (2d0*T*width(2:4)*width(2:4)) * rapid_dtanh(arg(2:4))
+   dxion(1:4) = ( width(1:4)*(1d0+2d0*brec(1:4)) &
+                 + 2d0*crec(1:4)*(logT-Ttra(1:4))&
+                   *(brec(1:4)*(1d0+drec(1:4)*logQ)+drec(1:4)*Ttra(1:4)) )&
+                / (2d0*T*width(1:4)*width(1:4)) * rapid_dtanh(arg(1:4))
   end if
 
  end subroutine get_xion
