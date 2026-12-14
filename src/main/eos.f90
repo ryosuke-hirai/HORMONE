@@ -121,6 +121,8 @@ subroutine getT_from_dp(d,p,T,imu,X,Y,cveff,erec)
  real(8):: corr, imurec, dimurecdlnT, logd
  integer:: n
  integer,parameter:: nmax=500
+ real(8),parameter:: W4err=1d-2
+ real(8):: dt, Tdot
 
  if(T<=0d0) T=1d3
 
@@ -162,13 +164,22 @@ subroutine getT_from_dp(d,p,T,imu,X,Y,cveff,erec)
   end if
 
  case(3) ! ideal gas + recombination
-  corr = huge; logd = log10(d)
+  corr=huge;Tdot=0d0;logd=log10(d);dt=0.9d0
   do n = 1, nmax
    call get_imurec(logd,T,X,Y,imurec,dimurecdlnT)
    corr = (p - d*Rgas*imurec*T) &
         / (-d*Rgas*(imurec+dimurecdlnT))
-   T = T - corr
+   if(abs(corr)>W4err*T)then
+    T = T + Tdot*dt
+    Tdot = (1d0-2d0*dt)*Tdot - dt*corr
+   else
+    T = T-corr*dt
+    Tdot = 0d0
+    dt = 1d0
+   end if
    if(abs(corr)<eoserr*T)exit
+   if(n> 50)dt=0.5d0
+   if(n>100)dt=0.25d0
   end do
   if(n>nmax)then
    print*,'Error in getT_from_dp, eostype=',eostype
