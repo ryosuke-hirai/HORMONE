@@ -121,7 +121,8 @@ subroutine frame_force(atot)
  real(8),allocatable,dimension(:,:,:,:),intent(inout):: atot
  integer:: i,j,k
  real(8),dimension(1:3):: aframe, xcar
- real(8),dimension(1:3):: rot_frame_acc, acc_cent, acc_cori, frame_omega
+ real(8),dimension(1:3):: rot_frame_acc, acc_cent, acc_cori
+ real(8),parameter,dimension(3):: frame_omega = [0d0,0d0,0.2d0]
 
 !-----------------------------------------------------------------------------
 
@@ -151,8 +152,8 @@ subroutine frame_force(atot)
 !$omp end parallel do
 
  case(2) ! spherical coordinates
-    !$omp parallel do private(i,j,k,aframe,rot_frame_acc,acc_cent,acc_cori) collapse(3)
-    frame_omega = [0d0,0d0,0.2d0] + frame_pos 
+!$omp parallel do private(i,j,k,aframe,rot_frame_acc,acc_cent,acc_cori) collapse(3)
+  frame_omega = frame_omega + frame_pos
   do k = ks, ke
    do j = js, je
     do i = is, ie
