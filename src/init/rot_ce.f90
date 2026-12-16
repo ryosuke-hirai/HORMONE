@@ -17,17 +17,19 @@ subroutine rot_ce
 
  use settings,only:compswitch,spn,extrasfile,eostype
  use constants,only:G,msun,rsun,pi
- use grid
+ use grid,only:is,ie,js,je,ks,ke,ie_global,is_global,dx1,x1,frame_omega,car_x
+ use grid,only:rot_frame_pos,rot_frame_vel,rot_frame_acc
  use physval
  use input_mod
  use star_mod,only:isentropic_star,replace_core,set_star_sph_grid
- use gravmod,only:mc ,grvphi,totphi
+ use gravmod,only:mc,grvphi,totphi
  use sink_mod,only:sink,sinkfield
- use utils,only:softened_pot,polcar,get_vpol,gravpot1d
+ use utils,only:softened_pot,polcar,get_vpol,gravpot1d,cross
  use composition_mod,only:get_imu
  use eos_mod,only:eos_e,eos_p,get_e_from_ds,entropy_from_dT
  use mpi_utils,only:allreduce_mpi
 
+ 
  character(len=100):: mesafile
  real(8),allocatable,dimension(:):: r,m,rho,pres
  real(8),allocatable,dimension(:,:):: comp
@@ -35,16 +37,32 @@ subroutine rot_ce
  character(len=10)::spc_list(1:1000)
  integer:: i,j,k,istat,nn,sn,ih1,ihe4
  real(8)::rcore,mcore,dbg,mass,spc_bg(1:spn),radius,imu_const,gradphi
- real(8)::compmass,compsoft,comprad,asep,dis,Porb,orbv,ecc
+ real(8)::compmass,compsoft,comprad,asep,dis,Porb,orbv,ecc,omega
  real(8),allocatable:: comptmp(:),p1d(:)
  logical::isentropic
  real(8):: dnow,phinow(3),newphi,comp_jet_ang
-
+ 
 !-----------------------------------------------------------------------------
 
  namelist /rot_ce_con/ mesafile,spc_list,mass,radius,mcore,rcore,isentropic,&
-                    compmass,compsoft,comprad,dis,Porb,ecc,comp_jet_ang
+                    compmass,compsoft,comprad,dis,Porb,ecc,comp_jet_ang,omega
+! Initialise rotating frame pos, vel, acc
+ frame_omega = [0d0,0d0,omega]
+ rot_frame_pos = car_x
+ do k = ks,ke
+  do j = js,je
+   do i = is,ie
+      rot_frame_vel(:,i,j,k) = -cross(frame_omega,rot_frame_pos(:,i,j,k))
+      rot_frame_acc(:,i,j,k) = -cross(frame_omega,cross(frame_omega, &
+           rot_frame_pos(:,i,j,k))) &
+           - 2*cross(frame_omega,rot_frame_vel(:,i,j,k))
+   end do
+  end do
+ end do
 
+ 
+
+ 
  spc_list='aaa'
 ! Specify input file, elements you want to track, and a softening length
  open(newunit=nn,file=extrasfile,status='old',iostat=istat)
@@ -207,13 +225,13 @@ subroutine rot_ce
  end if
  orbv = sqrt(G*(mass+compmass)/asep)
 
- sink(2)%x(1)=-asep*(1d0-ecc)
+ sink(2)%x(1)=-asep
  sink(2)%x(2:3)=0d0
  sink(2)%v(1)=0d0
- sink(2)%v(2)=orbv*sqrt((1d0+ecc)/(1d0-ecc))*mass/(mass+compmass)
+ sink(2)%v(2)=0d0
  sink(2)%v(3)=0d0
 
- sink(1)%v(2)=-orbv*sqrt((1d0+ecc)/(1d0-ecc))*compmass/(mass+compmass)
+ sink(1)%v(2)=0d0
 
  sink(2)%v = sink(2)%v - sink(1)%v
  sink(1)%v = 0d0

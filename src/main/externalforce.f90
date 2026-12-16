@@ -116,13 +116,13 @@ end subroutine externalforce
 subroutine frame_force(atot)
 
  use grid,only:crdnt,is,ie,js,je,ks,ke,x1,x2,x3,car_x,frame_acc
- use grid,only:rot_frame_acc,rot_frame_vel,rot_frame_pos,acc_cent,acc_cori,dt
+ use grid,only:rot_frame_acc,rot_frame_vel,rot_frame_pos,frame_omega,dt
  use utils,only:polcar,cylcar,get_vpol,get_vcyl,cross
 
  real(8),allocatable,dimension(:,:,:,:),intent(inout):: atot
  integer:: i,j,k
  real(8),dimension(1:3):: aframe, xcar
- real(8),parameter,dimension(3):: frame_omega = [0d0,0d0,0.2d0]
+ real(8),dimension(1:3):: acc_cori, acc_cent
 
 !-----------------------------------------------------------------------------
 
@@ -156,13 +156,14 @@ subroutine frame_force(atot)
   do k = ks, ke
    do j = js, je
     do i = is, ie
-       !Compute the centrifugal and Coriolis forces
-       acc_cent = -cross(frame_omega,cross(frame_omega,rot_frame_pos))
-       acc_cori = -2*cross(frame_omega,rot_frame_vel)
-       rot_frame_acc = acc_cent + acc_cori
-       rot_frame_vel = rot_frame_vel + rot_frame_acc*dt
-       rot_frame_pos = rot_frame_pos + rot_frame_vel*dt
-     call get_vpol(car_x(:,i,j,k),x3(k),frame_acc + rot_frame_acc,aframe(1),aframe(2),aframe(3))
+       ! Compute the centrifugal and Coriolis forces
+       rot_frame_vel(:,i,j,k) = rot_frame_vel(:,i,j,k) + rot_frame_acc(:,i,j,k)*dt
+       rot_frame_pos(:,i,j,k) = rot_frame_pos(:,i,j,k) + rot_frame_vel(:,i,j,k)*dt
+
+       acc_cent = -cross(frame_omega,cross(frame_omega,rot_frame_pos(:,i,j,k)))
+       acc_cori = -2*cross(frame_omega,rot_frame_vel(:,i,j,k))
+       rot_frame_acc(:,i,j,k) = acc_cent + acc_cori
+     call get_vpol(car_x(:,i,j,k),x3(k),frame_acc + rot_frame_acc(:,i,j,k),aframe(1),aframe(2),aframe(3))
      atot(1:3,i,j,k) = atot(1:3,i,j,k) + aframe(1:3)
     end do
    end do
