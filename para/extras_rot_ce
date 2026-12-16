@@ -14,7 +14,7 @@
 ! ecc: Pre-CE orbital eccentricity
 ! comprad : Radius of companion star in km (only used for calculating feedback luminosity)
 ! comp_jet_ang: Neutron star jet opening angle in degrees (no jet feedback if <0)
-! omega: Magnitude of frame rotation rate in 1/s
+! fomega: Magnitude of frame rotation rate in 1/s
 
 &rot_ce_con
  mesafile=''
@@ -31,5 +31,5 @@
  ecc=0.d0
  comprad=12d0
  comp_jet_ang=-45d0
- omega=0d0
+ fomega=0d0
 /

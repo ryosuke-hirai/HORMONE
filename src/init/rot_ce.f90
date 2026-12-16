@@ -19,6 +19,7 @@ subroutine rot_ce
  use constants,only:G,msun,rsun,pi
  use grid,only:is,ie,js,je,ks,ke,ie_global,is_global,dx1,x1,frame_omega,car_x
  use grid,only:rot_frame_pos,rot_frame_vel,rot_frame_acc
+ use grid
  use physval
  use input_mod
  use star_mod,only:isentropic_star,replace_core,set_star_sph_grid
@@ -37,17 +38,30 @@ subroutine rot_ce
  character(len=10)::spc_list(1:1000)
  integer:: i,j,k,istat,nn,sn,ih1,ihe4
  real(8)::rcore,mcore,dbg,mass,spc_bg(1:spn),radius,imu_const,gradphi
- real(8)::compmass,compsoft,comprad,asep,dis,Porb,orbv,ecc,omega
+ real(8)::compmass,compsoft,comprad,asep,dis,Porb,orbv,ecc
  real(8),allocatable:: comptmp(:),p1d(:)
  logical::isentropic
- real(8):: dnow,phinow(3),newphi,comp_jet_ang
+ real(8):: dnow,phinow(3),newphi,comp_jet_ang,fomega
  
 !-----------------------------------------------------------------------------
 
  namelist /rot_ce_con/ mesafile,spc_list,mass,radius,mcore,rcore,isentropic,&
-                    compmass,compsoft,comprad,dis,Porb,ecc,comp_jet_ang,omega
-! Initialise rotating frame pos, vel, acc
- frame_omega = [0d0,0d0,omega]
+      compmass,compsoft,comprad,dis,Porb,ecc,comp_jet_ang,fomega
+  
+
+spc_list='aaa'
+! Specify input file, elements you want to track, and a softening length
+ open(newunit=nn,file=extrasfile,status='old',iostat=istat)
+ if(istat/=0)call error_extras('rot_ce',extrasfile)
+ read(nn,NML=rot_ce_con,iostat=istat)
+ if(istat/=0)call error_nml('rot_ce',extrasfile)
+ close(nn)
+
+ print*,'compmass =',compmass
+ ! Initialise rotating frame pos, vel, acc
+ print*,'fomega =',fomega
+ frame_omega = [0d0,0d0,fomega]
+ print*,'frame_omega =',frame_omega
  rot_frame_pos = car_x
  do k = ks,ke
   do j = js,je
@@ -59,18 +73,7 @@ subroutine rot_ce
    end do
   end do
  end do
-
  
-
- 
- spc_list='aaa'
-! Specify input file, elements you want to track, and a softening length
- open(newunit=nn,file=extrasfile,status='old',iostat=istat)
- if(istat/=0)call error_extras('rot_ce',extrasfile)
- read(nn,NML=rot_ce_con,iostat=istat)
- if(istat/=0)call error_nml('rot_ce',extrasfile)
- close(nn)
-
  rcore = rcore*rsun
  dis = dis*rsun
  compmass = compmass*msun
@@ -227,14 +230,7 @@ subroutine rot_ce
 
  sink(2)%x(1)=-asep
  sink(2)%x(2:3)=0d0
- sink(2)%v(1)=0d0
- sink(2)%v(2)=0d0
- sink(2)%v(3)=0d0
-
- sink(1)%v(2)=0d0
-
- sink(2)%v = sink(2)%v - sink(1)%v
- sink(1)%v = 0d0
+ sink(2)%v=0d0
 
 ! Try to make companion atmosphere hydrostatic
 !$omp parallel do private(i,j,k) collapse(3)
