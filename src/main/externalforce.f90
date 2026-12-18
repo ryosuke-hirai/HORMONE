@@ -162,7 +162,8 @@ subroutine frame_force(atot)
    end do
   end do
  end do    
-   
+!$omp end parallel do
+ 
 !$omp parallel do private(i,j,k,aframe,a_cent,a_cori,rframe_acc) collapse(3)
   do k = ks, ke
    do j = js, je
