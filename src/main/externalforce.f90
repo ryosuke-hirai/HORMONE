@@ -116,13 +116,13 @@ end subroutine externalforce
 subroutine frame_force(atot)
 
  use grid,only:crdnt,is,ie,js,je,ks,ke,x1,x2,x3,car_x,frame_acc
- use grid,only:rot_frame_acc,rot_frame_vel,rot_frame_pos,frame_omega,dt
+ use grid,only:frame_omega,car_v
  use utils,only:polcar,cylcar,get_vpol,get_vcyl,cross
 
  real(8),allocatable,dimension(:,:,:,:),intent(inout):: atot
  integer:: i,j,k
  real(8),dimension(1:3):: aframe, xcar
- real(8),dimension(1:3):: acc_cori, acc_cent
+ real(8),dimension(1:3):: a_cori, a_cent, rframe_acc
 
 !-----------------------------------------------------------------------------
 
@@ -152,18 +152,26 @@ subroutine frame_force(atot)
 !$omp end parallel do
 
  case(2) ! spherical coordinates
-!$omp parallel do private(i,j,k,aframe,rot_frame_acc,acc_cent,acc_cori,rot_frame_vel,rot_frame_pos) collapse(3)
+
+! Compute the cartesian rotating velocity across the grid (move this later)
+!$omp parallel do private(i,j,k) collapse(3)
+ do k = ks, ke
+  do j = js, je
+   do i = is, ie
+      car_v(:,i,j,k) = -cross(frame_omega,car_x(:,i,j,k))
+   end do
+  end do
+ end do    
+   
+!$omp parallel do private(i,j,k,aframe,a_cent,a_cori,rframe_acc) collapse(3)
   do k = ks, ke
    do j = js, je
     do i = is, ie
-       ! Compute the centrifugal and Coriolis forces
-       rot_frame_vel(:,i,j,k) = rot_frame_vel(:,i,j,k) + rot_frame_acc(:,i,j,k)*dt
-       rot_frame_pos(:,i,j,k) = rot_frame_pos(:,i,j,k) + rot_frame_vel(:,i,j,k)*dt
-
-       acc_cent = -cross(frame_omega,cross(frame_omega,rot_frame_pos(:,i,j,k)))
-       acc_cori = -2*cross(frame_omega,rot_frame_vel(:,i,j,k))
-       rot_frame_acc(:,i,j,k) = acc_cent + acc_cori
-     call get_vpol(car_x(:,i,j,k),x3(k),frame_acc + rot_frame_acc(:,i,j,k),aframe(1),aframe(2),aframe(3))
+! Compute the centrifugal and Coriolis forces on cart grid
+       a_cent = -cross(frame_omega,cross(frame_omega,car_x(:,i,j,k)))
+       a_cori = -2*cross(frame_omega,car_v(:,i,j,k))
+       rframe_acc = a_cent + a_cori
+     call get_vpol(car_x(:,i,j,k),x3(k),frame_acc + rframe_acc,aframe(1),aframe(2),aframe(3))
      atot(1:3,i,j,k) = atot(1:3,i,j,k) + aframe(1:3)
     end do
    end do

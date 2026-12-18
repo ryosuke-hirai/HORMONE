@@ -18,8 +18,6 @@ subroutine rot_ce
  use settings,only:compswitch,spn,extrasfile,eostype
  use constants,only:G,msun,rsun,pi
  use grid,only:is,ie,js,je,ks,ke,ie_global,is_global,dx1,x1,frame_omega,car_x
- use grid,only:rot_frame_pos,rot_frame_vel,rot_frame_acc
- use grid
  use physval
  use input_mod
  use star_mod,only:isentropic_star,replace_core,set_star_sph_grid
@@ -56,23 +54,6 @@ spc_list='aaa'
  read(nn,NML=rot_ce_con,iostat=istat)
  if(istat/=0)call error_nml('rot_ce',extrasfile)
  close(nn)
-
- print*,'compmass =',compmass
- ! Initialise rotating frame pos, vel, acc
- print*,'fomega =',fomega
- frame_omega = [0d0,0d0,fomega]
- print*,'frame_omega =',frame_omega
- rot_frame_pos = car_x
- do k = ks,ke
-  do j = js,je
-   do i = is,ie
-      rot_frame_vel(:,i,j,k) = -cross(frame_omega,rot_frame_pos(:,i,j,k))
-      rot_frame_acc(:,i,j,k) = -cross(frame_omega,cross(frame_omega, &
-           rot_frame_pos(:,i,j,k))) &
-           - 2*cross(frame_omega,rot_frame_vel(:,i,j,k))
-   end do
-  end do
- end do
  
  rcore = rcore*rsun
  dis = dis*rsun
@@ -226,7 +207,6 @@ spc_list='aaa'
  else
   asep = (G*(mass+compmass)*(Porb*3600d0*24d0/2d0/pi)**2)**(1d0/3d0)  
  end if
- orbv = sqrt(G*(mass+compmass)/asep)
 
  sink(2)%x(1)=-asep
  sink(2)%x(2:3)=0d0
@@ -259,6 +239,11 @@ spc_list='aaa'
  end do
 !$omp end parallel do
 
+! Kill velocity everywhere
+ v1 = 0d0
+ v2 = 0d0
+ v3 = 0d0
+ 
 return
 end subroutine rot_ce
 

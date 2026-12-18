@@ -50,8 +50,7 @@ subroutine allocations
  allocate(idetg3,sa1,sa2,sa3,Imom,mold=dvol)
 
  ! frame-related variables (clean up later)
- allocate(rot_frame_acc(1:3,is-1:ie+1,js-1:je+1,ks-1:ke+1))
- allocate(rot_frame_vel,rot_frame_pos,mold=rot_frame_acc)
+ allocate(car_v(1:3,is-1:ie+1,js-1:je+1,ks-1:ke+1))
  if(crdnt/=0)allocate(car_x(1:3,is-1:ie+1,js-1:je+1,ks-1:ke+1))
 
  allocate(grad_c1(-2:2,is_global-2:ie_global+2),&
@@ -375,7 +374,7 @@ subroutine deallocate_all
  if(crdnt/=0)deallocate(car_x)
 
  ! frame-related variables
- deallocate(rot_frame_acc,rot_frame_pos,rot_frame_vel)
+ deallocate(car_v)
 
 
 ! 3 dimensional arrays =======================================================
