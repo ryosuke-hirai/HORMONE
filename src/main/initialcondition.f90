@@ -40,6 +40,7 @@ subroutine initialcondition
  use iotest_mod
  use radtests_mod
  use radstar_mod
+ use rot_ce_mod
 
  integer:: i,j,k
 
@@ -129,6 +130,9 @@ subroutine initialcondition
   case('radshock_x','radshock_y','radshock_z')
    call radshock
 
+  case('rot_ce')
+   call rot_ce
+   
   case default
    print*,'Chosen simtype not available, simtype = ',simtype
    stop
