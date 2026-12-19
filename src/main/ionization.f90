@@ -12,8 +12,8 @@ module ionization_mod
 contains
 ! **************************************************************************
  pure elemental function rapid_tanh(x)
-  implicit none
-  real(8),intent(in) :: x
+! Rapid hyperbolic tangent function
+  real(8),intent(in):: x
   real(8):: u,u2,t,rapid_tanh
 
   u = abs(x)*(72d0/55d0)
@@ -32,8 +32,8 @@ contains
 
 ! **************************************************************************
  pure elemental function rapid_dtanh(x)
-  implicit none
-  real(8),intent(in) :: x
+! Rapid hyperbolic tangent derivative (1/cosh^2)
+  real(8),intent(in):: x
   real(8):: u,u2,rapid_dtanh
 
   u = abs(x)*(72d0/55d0)
@@ -51,8 +51,8 @@ contains
 
 ! **************************************************************************
  pure elemental function rapid_sigm(x)
-  implicit none
-  real(8),intent(in) :: x
+! Rapid sigmoidal function x/(1+|x|^n)^(1/n)
+  real(8),intent(in):: x
   real(8):: ax,t,rapid_sigm
 
   ax = abs(x)
@@ -70,6 +70,7 @@ contains
 
 ! **************************************************************************
  pure elemental function rapid_dsigm(x)
+! Rapid sigmoidal derivative
   real(8),intent(in):: x
   real(8):: ax,t,rapid_dsigm
 
