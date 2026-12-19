@@ -2,69 +2,93 @@ module ionization_mod
  implicit none
 
  real(8),allocatable,public,dimension(:):: eion
- real(8),allocatable,private,dimension(:):: logeion, &
-                                       arec, brec, crec, drec
- real(8),private:: frec, tanh_c, dtanh_c, Trot, Tvib, sigrot, sigvib
- real(8),parameter,private:: tanh_edge = 3.64673859532966d0, &
-                             sigm_edge = 1.43713233658279d0
+ real(8),allocatable,private,dimension(:):: logeion, arec, brec, crec, drec
+ real(8),private:: frec, Trot, Tvib, sigrot, sigvib
 
  public::ionization_setup,get_xion,get_erec,get_imurec,get_erec_cveff
- private::rapid_tanh,rapid_dtanh,rapid_sigm,cvmol,get_cveff,imurec1
+ private::rapid_tanh,rapid_dtanh,rapid_sigm,rapid_dsigm,&
+          cvmol,dcvmoldlnT,get_cveff,get_dcveffdlnT,imurec1
 
 contains
 ! **************************************************************************
-
  pure elemental function rapid_tanh(x)
-! Rapid hyperbolic tangent function
-  real(8),intent(in)::x
-  real(8):: a,b,x2,rapid_tanh
+  implicit none
+  real(8),intent(in) :: x
+  real(8):: u,u2,t,rapid_tanh
 
-  if(abs(x)>=tanh_edge)then
-   rapid_tanh = sign(1d0,x)-tanh_c/x
+  u = abs(x)*(72d0/55d0)
+
+  if(u<=1d0)then
+   u2 = u*u
+   rapid_tanh = x*(1d0-u2*(2d0/11d0-7d0/275d0*u2))
+  else if(u<5d0)then
+   t = 5d0-u
+   rapid_tanh = sign(1d0-t**5/2880d0,x)
   else
-   x2 = x*x
-   a = ((x2+105d0)*x2+945d0)*x
-   b = ((x2+28d0)*x2+63d0)*15d0
-   rapid_tanh = a/b
+   rapid_tanh = sign(1d0,x)
   end if
+
  end function rapid_tanh
 
 ! **************************************************************************
  pure elemental function rapid_dtanh(x)
-! Rapid hyperbolic tangent derivative (1/cosh^2)
-  real(8),intent(in)::x
-  real(8):: a,b,x2,rapid_dtanh
+  implicit none
+  real(8),intent(in) :: x
+  real(8):: u,u2,rapid_dtanh
 
-  x2 = x*x
-  if(abs(x)>=tanh_edge)then
-   rapid_dtanh = dtanh_c/x2
+  u = abs(x)*(72d0/55d0)
+
+  if(u<=1d0)then
+   u2 = u*u
+   rapid_dtanh = 1d0-u2*(6d0/11d0-7d0/55d0*u2)
+  else if(u<5d0)then
+   rapid_dtanh = (5d0-u)**4/440d0
   else
-   a = (((x2-21d0)*x2+420d0)*x2-6615d0)*x2+59535d0
-   b = (x2+28d0)*x2+63d0
-   rapid_dtanh = a/(15d0*b**2)
+   rapid_dtanh = 0d0
   end if
+
  end function rapid_dtanh
 
 ! **************************************************************************
  pure elemental function rapid_sigm(x)
-! Rapid sigmoidal function x/(1+|x|^n)^(1/n)
-  real(8),intent(in)::x
-  real(8):: a,b,x2,rapid_sigm
+  implicit none
+  real(8),intent(in) :: x
+  real(8):: ax,t,rapid_sigm
 
-  if(abs(x)>=sigm_edge)then
-   rapid_sigm = sign(1d0,x)
+  ax = abs(x)
+
+  if(ax<=.5d0)then
+   rapid_sigm = x
+  else if(ax<1.5d0)then
+   t = 1.5d0-ax
+   rapid_sigm = sign(1d0-t**3*(1d0-0.5d0*t),x)
   else
-   x2=x*x
-   a = 1.01892853d0+(0.61598944d0+0.12291505d0*x2)*x2
-   b = 1d0+(0.481799d0+0.480846d0*x2)*x2
-   rapid_sigm = x*a/b
+   rapid_sigm = sign(1d0,x)
   end if
+
  end function rapid_sigm
- 
+
+! **************************************************************************
+ pure elemental function rapid_dsigm(x)
+  real(8),intent(in):: x
+  real(8):: ax,t,rapid_dsigm
+
+  ax = abs(x)
+
+  if(ax<=0.5d0)then
+   rapid_dsigm = 1d0
+  else if(ax<1.5d0)then
+   t = 1.5d0-ax
+   rapid_dsigm = t*t*(3d0-2d0*t)
+  else
+   rapid_dsigm = 0d0
+  end if
+
+ end function rapid_dsigm
+
 ! **************************************************************************
  subroutine ionization_setup
 ! PURPOSE: Set up all fitting coefficients
-  real(8):: x
 
   if(allocated(eion))return ! skip if already called
 
@@ -84,12 +108,6 @@ contains
   crec(1:4) = [ 0.02d0, 0.025d0, 0.015d0, 0.015d0 ]
   drec(1:4) = [ 0.05d0, 0.05d0, 0.05d0, 0.05d0 ]
 
-! Parameter for rapid tanh function
-  x=tanh_edge
-  tanh_c = x*(1d0-((x*x+105d0)*x*x+945d0)*x/(((x*x+28d0)*x*x+63d0)*15d0))
-  dtanh_c= x*x*((((x*x-21d0)*x*x+420d0)*x*x-6615d0)*x*x+59535d0)&
-               / (15d0*((x*x+28d0)*x*x+63d0)**2)
-
 ! Parameters for molecular hydrogen specific heat capacity
   Trot = log(130d0) ! Rotation temperature
   Tvib = log(2000d0)! Vibration temperature
@@ -98,6 +116,7 @@ contains
 
   return
  end subroutine ionization_setup
+
 ! ***************************************************************************
  pure function cvmol(lnT)
 ! molecular hydrogen specific heat capacity
@@ -109,32 +128,42 @@ contains
  end function cvmol
 
 ! ***************************************************************************
+ pure function dcvmoldlnT(lnT)
+  real(8),intent(in):: lnT
+  real(8):: dcvmoldlnT
+
+  dcvmoldlnT = 0.5d0*( rapid_dsigm((lnT-Trot)/sigrot)/sigrot &
+                     + rapid_dsigm((lnT-Tvib)/sigvib)/sigvib )
+
+ end function dcvmoldlnT
+
+! ***************************************************************************
  pure function get_cveff(lnT,xion,X,Y) result(cveff)
 ! Compute Cv/(mu*Rgas). Becomes complicated when H2 is present.
   real(8),intent(in):: lnT,xion(1:4),X,Y
-  real(8):: cveff, imup, Xmol,Xbar,Ybar
+  real(8):: cveff,Xmol
 
-  if(xion(1)<1d0)then
-   Xmol = (1d0-xion(1))*X
-   Xbar = xion(1)*X/(1d0-Xmol) ! Hydrogen mass fraction of monatomic part
-   Ybar = Y/(1d0-Xmol)         ! Helium mass fraction of monatomic part
-   imup = 0.5d0*(1d0+2d0*xion(2))*Xbar+0.25d0*(xion(3)+xion(4)-1d0)*Ybar+0.5d0
-   cveff = cvmol(lnT)/2d0*Xmol+1.5d0*imup*(1d0-Xmol)
-  else
-   imup = 0.5d0*(xion(1)+2d0*xion(2))*X+0.25d0*(xion(3)+xion(4)-1d0)*Y+0.5d0
-   cveff = 1.5d0*imup
+  Xmol = (1d0-xion(1))*X
+
+  cveff = 1.5d0*( 0.5d0 *(1d0+2d0*xion(2))*xion(1)*X &
+                + 0.25d0*(xion(3)+xion(4)-1d0)*Y &
+                + 0.5d0 *(1d0-Xmol) )
+
+  if(Xmol>0d0)then
+   cveff = cveff+0.5d0*cvmol(lnT)*Xmol
   end if
 
  end function get_cveff
 
 ! *************************************************************************** 
- pure subroutine get_xion(logd,T,Y,xion,dxion)
-! PURPOSE: Get ionization fractions (and dxdT) given rho and T
+ pure subroutine get_xion(logd,T,Y,xion,dxiondlnT,dxiondlnd)
+! PURPOSE: Get ionisation fractions and their derivatives given rho and T
   real(8),intent(in):: logd,T,Y
   real(8),intent(out):: xion(1:4)
-  real(8),intent(out),optional:: dxion(1:4)
-  real(8):: logQ, logT, Yfac
-  real(8),dimension(1:4):: Ttra, width, arg
+  real(8),intent(out),optional:: dxiondlnT(1:4),dxiondlnd(1:4)
+  real(8):: logQ,logT,Yfac
+  real(8),dimension(1:4):: Ttra,width,arg,dwidthdQ,dargdQ,dxdarg
+  real(8),parameter:: iln10 = 1d0/log(10d0)
 
   logT = log10(T)
   logQ = max(-14d0,logd)-2d0*logT+12d0
@@ -147,25 +176,55 @@ contains
 
   xion(1:4) = 0.5d0*(rapid_tanh(arg(1:4))+1d0)
 
-  if(present(dxion))then
-   dxion(1:4) = ( width(1:4)*(1d0+2d0*brec(1:4)) &
-                 + 2d0*crec(1:4)*(logT-Ttra(1:4))&
-                   *(brec(1:4)*(1d0+drec(1:4)*logQ)+drec(1:4)*Ttra(1:4)) )&
-                / (2d0*T*width(1:4)*width(1:4)) * rapid_dtanh(arg(1:4))
+  if(present(dxiondlnT).or.present(dxiondlnd))then
+   dwidthdQ(1:4) = crec(1:4)*( brec(1:4)*(1d0+drec(1:4)*logQ) &
+                             + drec(1:4)*Ttra(1:4) )
+   dargdQ(1:4) = -(brec(1:4)+arg(1:4)*dwidthdQ(1:4)) / width(1:4)
+   dxdarg(1:4) = rapid_dtanh(arg(1:4))*0.5d0
+
+   if(present(dxiondlnT))then
+    dxiondlnT(1:4) = dxdarg(1:4) &
+               * (1d0/width(1:4)-2d0*dargdQ(1:4)) &
+               * (iln10/T)
+   end if
+
+   if(present(dxiondlnd))then
+    if(logd>-14d0)then
+     dxiondlnd(1:4) = dxdarg(1:4)*dargdQ(1:4)*iln10
+    else
+     dxiondlnd(1:4) = 0d0
+    end if
+   end if
+
   end if
 
  end subroutine get_xion
 
 ! ***************************************************************************
+ pure function get_dcveffdlnT(lnT,xion,q,X,Y) result(dcveff)
+  real(8),intent(in):: lnT,xion(1:4),q(1:4),X,Y
+  real(8):: dcveff,Xmol
 
+  dcveff = 1.5d0*( X*xion(1)*q(2) + 0.25d0*Y*(q(3)+q(4)) )
+
+  if(xion(1)<1d0)then
+   Xmol = (1d0-xion(1))*X
+
+   dcveff = dcveff &
+          + X*q(1)*(1.5d0*(1d0+xion(2))-0.5d0*cvmol(lnT)) &
+          + 0.5d0*Xmol*dcvmoldlnT(lnT)
+  end if
+
+ end function get_dcveffdlnT
+
+! ***************************************************************************
  pure subroutine get_erec_cveff(logd,T,X,Y,erec,cveff,derecdT,dcveffdlnT)
 ! PURPOSE: Get recombination energy and cveff=Cv/mu/Rgas given rho and T
   real(8),intent(in):: logd,T,X,Y
   real(8),intent(out):: erec, cveff
   real(8),intent(out),optional:: derecdT, dcveffdlnT
   real(8),dimension(1:4):: e, xi, zi
-  real(8):: lnT,cveff2
-  real(8),parameter:: dlnT=1d-4
+  real(8):: lnT
 
 ! CAUTION: This is only a poor man's way of implementing recombination energy.
 !          It only should be used for -3.5<logQ<-6 where logQ=logrho-2logT+12.
@@ -189,8 +248,7 @@ contains
   lnT = log(T)
   cveff = get_cveff(lnT,xi,X,Y)
   if(present(dcveffdlnT))then
-   cveff2 = get_cveff(lnT+dlnT,xi,X,Y)
-   dcveffdlnT = (cveff2-cveff)/dlnT
+   dcveffdlnT = get_dcveffdlnT(lnT,xi,T*zi,X,Y)
   end if
 
   return
@@ -212,15 +270,14 @@ contains
   real(8),intent(in):: logd,T,X,Y
   real(8),intent(out):: imurec
   real(8),intent(out),optional:: dimurecdlnT,dimurecdlnd
-  real(8),dimension(1:4):: xi, zi
-  real(8):: imurec2
-  real(8),parameter:: dlnd=1d-4
+  real(8),dimension(1:4):: xi,zi,zid
 
-! CAUTION: This is only a poor man's way of implementing recombination energy.
-!          It only should be used for -3.5<logQ<-6 where logQ=logrho-2logT+12.
-
-  if(present(dimurecdlnT))then
-   call get_xion(logd,T,Y,xi,zi)
+  if(present(dimurecdlnT).and.present(dimurecdlnd))then
+   call get_xion(logd,T,Y,xi,dxiondlnT=zi,dxiondlnd=zid)
+  else if(present(dimurecdlnT))then
+   call get_xion(logd,T,Y,xi,dxiondlnT=zi)
+  else if(present(dimurecdlnd))then
+   call get_xion(logd,T,Y,xi,dxiondlnd=zid)
   else
    call get_xion(logd,T,Y,xi)
   end if
@@ -229,13 +286,11 @@ contains
   if(present(dimurecdlnT))then
    dimurecdlnT = T*((0.5d0*zi(1)+zi(2))*X+0.25d0*(zi(3)+zi(4))*Y)
   end if
+
   if(present(dimurecdlnd))then
-   call get_xion(logd+dlnd,T,Y,xi)
-   imurec2 = imurec1(xi,X,Y)
-   dimurecdlnd = (imurec2-imurec)/dlnd
+   dimurecdlnd = (0.5d0*zid(1)+zid(2))*X+0.25d0*(zid(3)+zid(4))*Y
   end if
 
-  return
  end subroutine get_imurec
 
 ! ***************************************************************************
