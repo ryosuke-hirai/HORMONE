@@ -227,7 +227,7 @@ contains
   real(8):: lnT
 
 ! CAUTION: This is only a poor man's way of implementing recombination energy.
-!          It only should be used for -3.5<logQ<-6 where logQ=logrho-2logT+12.
+!          It only should be used for -8<logQ<-3.5 where logQ=logrho-2logT+12.
 
   e(1) = eion(1)*X*0.5d0
   e(2) = eion(2)*X

@@ -17,7 +17,7 @@ subroutine getT_from_de(d,eint,T,imu,X,Y,erec_out)
  real(8),intent(inout):: T,imu
  real(8),intent(in),optional:: X,Y
  real(8),intent(out),optional:: erec_out
- real(8):: corr, erec, Cveff, derecdT, dcveffdlnT, Tdot, logd, dt
+ real(8):: corr, erec, Cveff, derecdT, dcveffdlnT, Tdot, logd, dt, resid, dedT
  real(8),parameter:: W4err = 1d-2
  integer:: n
  integer,parameter:: nmax=500
@@ -31,8 +31,10 @@ subroutine getT_from_de(d,eint,T,imu,X,Y,erec_out)
  case(1) ! ideal gas + radiation
   corr = huge
   do n = 1, nmax
-   corr = (eint-(arad*T**3+d*Cv*imu)*T) &
-        / ( -4d0*arad*T**3-d*Cv*imu)
+   resid = eint-(arad*T**3+d*Cv*imu)*T
+   dedT  = -4d0*arad*T**3-d*Cv*imu
+
+   corr = resid / dedT
    T = T - corr
    if(abs(corr)<eoserr*T)exit
   end do
@@ -49,17 +51,19 @@ subroutine getT_from_de(d,eint,T,imu,X,Y,erec_out)
    if(d*erec>=eint)then ! avoid negative thermal energy
     T = 0.95d0*T; Tdot=0d0;cycle
    end if
-   corr = (eint-(arad*T**3+d*Rgas*cveff)*T-d*erec) &
-        / ( -4d0*arad*T**3-d*(Rgas*(cveff+dcveffdlnT)+derecdT) )
+   resid = eint-(arad*T**3+d*Rgas*cveff)*T-d*erec
+   dedT  = -4d0*arad*T**3-d*(Rgas*(cveff+dcveffdlnT)+derecdT)
+
+   corr = resid/dedT
    if(abs(corr)>W4err*T)then
     T = T + Tdot*dt
     Tdot = (1d0-2d0*dt)*Tdot - dt*corr
    else
-    T = T-corr*dt
+    T = T-corr
     Tdot = 0d0
-    dt = 1d0
    end if
    if(abs(corr)<eoserr*T)exit
+   if(abs(resid)<=2d0*spacing(eint))exit
    if(n> 50)dt=0.5d0
    if(n>100)dt=0.25d0
   end do
@@ -80,8 +84,10 @@ subroutine getT_from_de(d,eint,T,imu,X,Y,erec_out)
    if(d*erec>=eint)then ! avoid negative thermal energy
     T = 0.95d0*T; Tdot=0d0;cycle
    end if
-   corr = (eint-d*(Rgas*cveff*T+erec)) &
-        / ( -d*(Rgas*(cveff+dcveffdlnT)+derecdT) )
+   resid = eint-d*(Rgas*cveff*T+erec)
+   dedT  = -d*(Rgas*(cveff+dcveffdlnT)+derecdT)
+
+   corr = resid/dedT
    if(abs(corr)>W4err*T)then
     T = T + Tdot*dt
     Tdot = (1d0-2d0*dt)*Tdot - dt*corr
@@ -90,11 +96,15 @@ subroutine getT_from_de(d,eint,T,imu,X,Y,erec_out)
     Tdot = 0d0
    end if
    if(abs(corr)<eoserr*T)exit
+   if(abs(resid)<=2d0*spacing(eint))exit
    if(n>50)dt=0.5d0
+   if(n>100)dt=0.25d0
   end do
   if(n>nmax)then
    print*,'Error in getT_from_de, eostype=',eostype
    print'(4(a6,1PE13.6e2))','d=',d,'eint=',eint,'X=',X,'Y=',Y
+   print*,'corr=',corr,'T=',T,'Tdot=',Tdot,'corr/T=',abs(corr/T)
+   print*,'egas=',d*cveff*Rgas*T,'erec=',d*erec
    stop
   end if
   call get_imurec(logd,T,X,Y,imu)
