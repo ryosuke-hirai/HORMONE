@@ -70,7 +70,7 @@ module grid
   real(8),allocatable,dimension(:,:):: detg2, idetg2, g33
   real(8),allocatable,dimension(:,:,:):: sa1, sa2, sa3, Imom
   real(8),allocatable,dimension(:,:):: rdis, sincyl, coscyl
-  real(8),allocatable,dimension(:,:,:,:):: car_x, car_v
+  real(8),allocatable,dimension(:,:,:,:):: car_x
   real(8),dimension(1:3):: frame_omega
   real(8),dimension(1:3):: frame_acc, frame_vel, frame_pos
   real(8),allocatable,dimension(:,:):: grad_c1, grad_c2, grad_c3

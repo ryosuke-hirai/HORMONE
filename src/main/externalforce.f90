@@ -114,16 +114,16 @@ end subroutine externalforce
 ! PURPOSE: Add frame force to the total acceleration
 
 subroutine frame_force(atot)
-
- use grid,only:crdnt,is,ie,js,je,ks,ke,x1,x2,x3,car_x,frame_acc
- use grid,only:frame_omega,car_v
- use utils,only:polcar,cylcar,get_vpol,get_vcyl,cross
+  
+ use physval,only:v1,v2,v3
+ use grid,only:crdnt,is,ie,js,je,ks,ke,x1,x2,x3,car_x,frame_acc,frame_omega
+ use utils,only:polcar,cylcar,get_vpol,get_vcyl,get_vcar,cross
 
  real(8),allocatable,dimension(:,:,:,:),intent(inout):: atot
  integer:: i,j,k
- real(8),dimension(1:3):: aframe, xcar
+ real(8),dimension(1:3):: aframe, xcar, vcar
  real(8),dimension(1:3):: a_cori, a_cent, rframe_acc
-
+ 
 !-----------------------------------------------------------------------------
 
  select case(crdnt)
@@ -151,27 +151,16 @@ subroutine frame_force(atot)
   end do
 !$omp end parallel do
 
- case(2) ! spherical coordinates
-
-! Compute the cartesian rotating velocity across the grid (move this later)
-!$omp parallel do private(i,j,k) collapse(3)
- do k = ks, ke
-  do j = js, je
-   do i = is, ie
-      car_v(:,i,j,k) = -cross(frame_omega,car_x(:,i,j,k))
-   end do
-  end do
- end do    
-!$omp end parallel do
- 
-!$omp parallel do private(i,j,k,aframe,a_cent,a_cori,rframe_acc) collapse(3)
+ case(2) ! spherical coordinates 
+!$omp parallel do private(i,j,k,aframe,a_cent,a_cori,rframe_acc,vcar) collapse(3)
   do k = ks, ke
    do j = js, je
     do i = is, ie
 ! Compute the centrifugal and Coriolis forces on cart grid
-       a_cent = -cross(frame_omega,cross(frame_omega,car_x(:,i,j,k)))
-       a_cori = -2*cross(frame_omega,car_v(:,i,j,k))
-       rframe_acc = a_cent + a_cori
+     call get_vcar(car_x(:,i,j,k),x3(k),v1(i,j,k),v2(i,j,k),v3(i,j,k),vcar)
+     a_cent = -cross(frame_omega,cross(frame_omega,car_x(:,i,j,k)))
+     a_cori = -2*cross(frame_omega,vcar(:))
+     rframe_acc = a_cent + a_cori
      call get_vpol(car_x(:,i,j,k),x3(k),frame_acc + rframe_acc,aframe(1),aframe(2),aframe(3))
      atot(1:3,i,j,k) = atot(1:3,i,j,k) + aframe(1:3)
     end do
