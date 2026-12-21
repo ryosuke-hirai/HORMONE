@@ -4,10 +4,11 @@ module ionization_mod
  real(8),parameter,private:: logd0 = -10d0
  real(8),parameter,private:: ln10 = log(10d0)
 
- real(8),private,dimension(1:4):: Tref, width, theta, eta_ref
+ real(8),parameter,private:: Yref = 0.28d0 ! X=0.7 at Z=0.02
  real(8),private:: Rgas_ion = 8.31446d7 ! hardwired here to avoid dependencies
 
  real(8),allocatable,public,dimension(:):: eion
+ real(8),allocatable,private,dimension(:):: Tref,width,theta,eta_ref0,eta_slope
  real(8),private:: Trot, Tvib, sigrot, sigvib
 
  public ::ionization_setup,get_xion,get_erec,get_imurec,get_erec_cveff,&
@@ -123,6 +124,7 @@ contains
 
   if(present(Rgas)) Rgas_ion = Rgas
   allocate(eion(1:4))
+  allocate(Tref,width,theta,eta_ref0,eta_slope,mold=eion)
 
   eion(1) = 4.36d12   ! H2   [erg/mol]
   eion(2) = 1.312d13  ! HI   [erg/mol]
@@ -137,13 +139,14 @@ contains
   sigrot = 0.7d0
   sigvib = 0.7d0
 
-! Fitting parameters for ionization temperatures and widths at logrho=-10
+! Fitting parameters for ionization temperatures and width at logrho=-10
   Tref  = [2100d0,8587d0,14861d0,32638d0]
-  width = [2.8d0,2.84d0,1.85d0,1.90d0]
+  width = [2.8d0,2.84d0,2.4d0,2.2d0]
+  eta_slope = [2.69072060d0,2.80966006d0,3.17886603d0,1.33287527d0]
 
-! Constants in the activation arguments, precomputed once.
-  eta_ref(2:4) = -1.5d0*log(Tref(2:4))+theta(2:4)/Tref(2:4)
-  eta_ref(1) = -3d0*log(Tref(1))+theta(1)/Tref(1)+icvmol(log(Tref(1)))
+! Constants in the activation arguments at Y=Yref, logrho=logd0.
+  eta_ref0(2:4) = -1.5d0*log(Tref(2:4))+theta(2:4)/Tref(2:4)
+  eta_ref0(1) = -3d0*log(Tref(1))+theta(1)/Tref(1)+icvmol(log(Tref(1)))
 
   return
  end subroutine ionization_setup
@@ -198,19 +201,23 @@ contains
 ! ***************************************************************************
  pure subroutine get_xion(logd,T,Y,xion,dxiondlnT,dxiondlnd)
 ! PURPOSE: Get ionisation fractions and their derivatives given rho and T
-!          Guaranteed thermodynamic consistency
+!          Maxwell-consistent at fixed composition.
+!          Composition fit assumes Z=0.02 (X=0.98-Y).
   real(8),intent(in):: logd,T,Y
   real(8),intent(out):: xion(1:4)
   real(8),intent(out),optional:: dxiondlnT(1:4),dxiondlnd(1:4)
   real(8):: lnT,ilnT,lrho
-  real(8),dimension(1:4):: arg,dxdarg,dargdlnT
+  real(8),dimension(1:4):: arg,dxdarg,dargdlnT,eta_ref
+
+! Linear extrapolation made in the range 0.08 <= Y <= 0.88
+  eta_ref = eta_ref0+eta_slope*(Y-Yref)
 
   lnT = log(T)
   ilnT = 1d0/T
   lrho = ln10*(logd-logd0)
 
 ! Molecular hydrogen dissociation
-  arg(1) = (3d0*lnT-lrho-theta(1)*ilnT-icvmol(lnT)+eta_ref(1)) / width(1)
+  arg(1)   = (3d0*lnT-lrho-theta(1)*ilnT-icvmol(lnT)+eta_ref(1)) / width(1)
 
 ! Atomic ionisation
   arg(2:4) = (1.5d0*lnT-lrho-theta(2:4)*ilnT+eta_ref(2:4)) / width(2:4)
@@ -225,7 +232,7 @@ contains
     dargdlnT(1) = 3d0-cvmol(lnT)+theta(1)*ilnT
     dargdlnT(2:4) = 1.5d0+theta(2:4)*ilnT
 
-    dxiondlnT(1:4) = dxdarg(1:4)*dargdlnT(1:4)*ilnT
+    dxiondlnT(1:4) = dxdarg(1:4)*dargdlnT(1:4)
    end if
 
    if(present(dxiondlnd))then
@@ -290,13 +297,13 @@ contains
 
   erec = sum(e(1:4)*xi(1:4))
   if(present(derecdT))then
-   derecdT = sum(e(1:4)*zi(1:4))
+   derecdT = sum(e(1:4)*zi(1:4))/T
   end if
 
   lnT = log(T)
   cveff = get_cveff(lnT,xi,X,Y)
   if(present(dcveffdlnT))then
-   dcveffdlnT = get_dcveffdlnT(lnT,xi,T*zi,X,Y)
+   dcveffdlnT = get_dcveffdlnT(lnT,xi,zi,X,Y)
   end if
 
   return
@@ -332,7 +339,7 @@ contains
 
   imurec = imurec1(xi,X,Y)
   if(present(dimurecdlnT))then
-   dimurecdlnT = T*((0.5d0*zi(1)+zi(2))*X+0.25d0*(zi(3)+zi(4))*Y)
+   dimurecdlnT = ((0.5d0*zi(1)+zi(2))*X+0.25d0*(zi(3)+zi(4))*Y)
   end if
 
   if(present(dimurecdlnd))then
@@ -384,8 +391,8 @@ contains
   dcveffdlnd = get_dcveffdlnd(log(T),xi,zid,X,Y)
 
 ! Temperature derivative of inverse molecular weight
-  dimurecdlnT = T*( (0.5d0*zi(1)+zi(2))*X &
-                 + 0.25d0*(zi(3)+zi(4))*Y )
+  dimurecdlnT = ( (0.5d0*zi(1)+zi(2))*X &
+                + 0.25d0*(zi(3)+zi(4))*Y )
 
 ! Evaluate the two sides of the Maxwell relation
 ! Both sides are normalized by Rgas*T
