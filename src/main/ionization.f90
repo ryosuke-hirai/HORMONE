@@ -252,7 +252,7 @@ contains
 
   Xmol = (1d0-xion(1))*X
 
-  if(Xmol>0d0.or.q(1)/=0d0)then
+  if(Xmol>0d0.or.abs(q(1))>tiny(1d0))then
 
    dcveff = dcveff &
           - 0.5d0*X*q(1)*(cvmol(lnT)-1.5d0) &
@@ -263,13 +263,13 @@ contains
  end function get_dcveffdlnT
 
 ! ***************************************************************************
- pure function get_dcveffdlnd(lnT,xion,q,X,Y) result(dcveff)
-  real(8),intent(in):: lnT,xion(1:4),q(1:4),X,Y
+ pure function get_dcveffdlnd(lnT,q,X,Y) result(dcveff)
+  real(8),intent(in):: lnT,q(1:4),X,Y
   real(8):: dcveff
 
   dcveff = 1.5d0*( (0.5d0*q(1)+q(2))*X + 0.25d0*(q(3)+q(4))*Y )
 
-  if(q(1)/=0d0)then
+  if(abs(q(1))>tiny(1d0))then
    dcveff = dcveff - 0.5d0*X*q(1)*(cvmol(lnT)-1.5d0)
   end if
 
@@ -388,7 +388,7 @@ contains
   derecdlnd = sum(e(1:4)*zid(1:4))
 
 ! Density derivative of thermal energy coefficient
-  dcveffdlnd = get_dcveffdlnd(log(T),xi,zid,X,Y)
+  dcveffdlnd = get_dcveffdlnd(log(T),zid,X,Y)
 
 ! Temperature derivative of inverse molecular weight
   dimurecdlnT = ( (0.5d0*zi(1)+zi(2))*X &
