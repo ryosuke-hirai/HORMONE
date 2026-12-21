@@ -1,13 +1,20 @@
 module ionization_mod
  implicit none
 
- real(8),allocatable,public,dimension(:):: eion
- real(8),allocatable,private,dimension(:):: logeion, arec, brec, crec, drec
- real(8),private:: frec, Trot, Tvib, sigrot, sigvib
+ real(8),parameter,private:: logd0 = -10d0
+ real(8),parameter,private:: ln10 = log(10d0)
 
- public::ionization_setup,get_xion,get_erec,get_imurec,get_erec_cveff
+ real(8),private,dimension(1:4):: Tref, width, theta, eta_ref
+ real(8),private:: Rgas_ion = 8.31446d7 ! hardwired here to avoid dependencies
+
+ real(8),allocatable,public,dimension(:):: eion
+ real(8),private:: Trot, Tvib, sigrot, sigvib
+
+ public ::ionization_setup,get_xion,get_erec,get_imurec,get_erec_cveff,&
+          eval_maxwell_relation
  private::rapid_tanh,rapid_dtanh,rapid_sigm,rapid_dsigm,&
-          cvmol,dcvmoldlnT,get_cveff,get_dcveffdlnT,imurec1
+          cvmol,dcvmoldlnT,get_cveff,get_dcveffdlnT,get_dcveffdlnd,imurec1,&
+          rapid_isigm, icvmol
 
 contains
 ! **************************************************************************
@@ -87,27 +94,42 @@ contains
 
  end function rapid_dsigm
 
+! ***************************************************************************
+ pure elemental function rapid_isigm(x)
+! Integral of rapid_sigm, normalised to zero at x=0
+  real(8),intent(in):: x
+  real(8):: ax,t,rapid_isigm
+
+  ax = abs(x)
+
+  if(ax<=0.5d0)then
+   rapid_isigm = 0.5d0*x*x
+  else if(ax<1.5d0)then
+   t = 1.5d0-ax
+   rapid_isigm = ax-0.525d0+t**4*(0.25d0-0.1d0*t)
+  else
+   rapid_isigm = ax-0.525d0
+  end if
+
+ end function rapid_isigm
+
 ! **************************************************************************
- subroutine ionization_setup
+ subroutine ionization_setup(Rgas)
 ! PURPOSE: Set up all fitting coefficients
+!          Option to supply the gas constant by the user for consistency
+  real(8),intent(in),optional:: Rgas
 
   if(allocated(eion))return ! skip if already called
 
-  allocate( eion(1:4), arec(1:4), brec(1:4), crec(1:4), drec(1:4),&
-            logeion(1:4) )
+  if(present(Rgas)) Rgas_ion = Rgas
+  allocate(eion(1:4))
 
   eion(1) = 4.36d12   ! H2   [erg/mol]
   eion(2) = 1.312d13  ! HI   [erg/mol]
   eion(3) = 2.3723d13 ! HeI  [erg/mol]
   eion(4) = 5.2505d13 ! HeII [erg/mol]
-  logeion(1:4) = log10(eion(1:4)/8.31446d7)
 
-! These fitting parameters are tuned for eosDT in the range X=0.6-0.8
-  frec = 0.005d0
-  arec(1:4) = [ 0.753d0, 0.821d0, 0.829d0, 0.846d0 ]
-  brec(1:4) = [ 0.055d0, 0.055d0, 0.055d0, 0.055d0 ]
-  crec(1:4) = [ 0.02d0, 0.025d0, 0.015d0, 0.015d0 ]
-  drec(1:4) = [ 0.05d0, 0.05d0, 0.05d0, 0.05d0 ]
+  theta(1:4) = eion(1:4)/Rgas_ion
 
 ! Parameters for molecular hydrogen specific heat capacity
   Trot = log(130d0) ! Rotation temperature
@@ -115,12 +137,20 @@ contains
   sigrot = 0.7d0
   sigvib = 0.7d0
 
+! Fitting parameters for ionization temperatures and widths at logrho=-10
+  Tref  = [2100d0,8587d0,14861d0,32638d0]
+  width = [2.8d0,2.84d0,1.85d0,1.90d0]
+
+! Constants in the activation arguments, precomputed once.
+  eta_ref(2:4) = -1.5d0*log(Tref(2:4))+theta(2:4)/Tref(2:4)
+  eta_ref(1) = -3d0*log(Tref(1))+theta(1)/Tref(1)+icvmol(log(Tref(1)))
+
   return
  end subroutine ionization_setup
 
 ! ***************************************************************************
  pure function cvmol(lnT)
-! molecular hydrogen specific heat capacity
+! molecular hydrogen specific heat capacity u/(Rgas*T)
   real(8),intent(in):: lnT
   real(8):: cvmol
   cvmol = 0.5d0 * ( rapid_sigm((lnT-Trot)/sigrot) &
@@ -139,62 +169,67 @@ contains
  end function dcvmoldlnT
 
 ! ***************************************************************************
+ pure function icvmol(lnT)
+! Integral of cvmol with respect to ln(T)
+  real(8),intent(in):: lnT
+  real(8):: icvmol
+
+  icvmol = 0.5d0*( sigrot*rapid_isigm((lnT-Trot)/sigrot) &
+                 + sigvib*rapid_isigm((lnT-Tvib)/sigvib) &
+                 + 5d0*lnT )
+
+ end function icvmol
+
+! ***************************************************************************
  pure function get_cveff(lnT,xion,X,Y) result(cveff)
 ! Compute Cv/(mu*Rgas). Becomes complicated when H2 is present.
   real(8),intent(in):: lnT,xion(1:4),X,Y
   real(8):: cveff,Xmol
 
   Xmol = (1d0-xion(1))*X
-
-  cveff = 1.5d0*( 0.5d0 *(1d0+2d0*xion(2))*xion(1)*X &
-                + 0.25d0*(xion(3)+xion(4)-1d0)*Y &
-                + 0.5d0 *(1d0-Xmol) )
+  cveff = 1.5d0*imurec1(xion,X,Y)
 
   if(Xmol>0d0)then
-   cveff = cveff+0.5d0*cvmol(lnT)*Xmol
+   cveff = cveff+0.5d0*Xmol*(cvmol(lnT)-1.5d0)
   end if
 
  end function get_cveff
 
-! *************************************************************************** 
+! ***************************************************************************
  pure subroutine get_xion(logd,T,Y,xion,dxiondlnT,dxiondlnd)
 ! PURPOSE: Get ionisation fractions and their derivatives given rho and T
+!          Guaranteed thermodynamic consistency
   real(8),intent(in):: logd,T,Y
   real(8),intent(out):: xion(1:4)
   real(8),intent(out),optional:: dxiondlnT(1:4),dxiondlnd(1:4)
-  real(8):: logQ,logT,Yfac
-  real(8),dimension(1:4):: Ttra,width,arg,dwidthdQ,dargdQ,dxdarg
-  real(8),parameter:: iln10 = 1d0/log(10d0)
+  real(8):: lnT,ilnT,lrho
+  real(8),dimension(1:4):: arg,dxdarg,dargdlnT
 
-  logT = log10(T)
-  logQ = max(-14d0,logd)-2d0*logT+12d0
+  lnT = log(T)
+  ilnT = 1d0/T
+  lrho = ln10*(logd-logd0)
 
-  Yfac = 1d0-frec*Y
+! Molecular hydrogen dissociation
+  arg(1) = (3d0*lnT-lrho-theta(1)*ilnT-icvmol(lnT)+eta_ref(1)) / width(1)
 
-  Ttra (1:4) = Yfac*arec(1:4)*logeion(1:4)+brec(1:4)*logQ
-  width(1:4) = Ttra(1:4)*crec(1:4)*(1d0+drec(1:4)*logQ)
-  arg  (1:4) = (logT-Ttra(1:4))/width(1:4)
+! Atomic ionisation
+  arg(2:4) = (1.5d0*lnT-lrho-theta(2:4)*ilnT+eta_ref(2:4)) / width(2:4)
 
   xion(1:4) = 0.5d0*(rapid_tanh(arg(1:4))+1d0)
 
   if(present(dxiondlnT).or.present(dxiondlnd))then
-   dwidthdQ(1:4) = crec(1:4)*( brec(1:4)*(1d0+drec(1:4)*logQ) &
-                             + drec(1:4)*Ttra(1:4) )
-   dargdQ(1:4) = -(brec(1:4)+arg(1:4)*dwidthdQ(1:4)) / width(1:4)
-   dxdarg(1:4) = rapid_dtanh(arg(1:4))*0.5d0
+
+   dxdarg(1:4) = 0.5d0*rapid_dtanh(arg(1:4))/width(1:4)
 
    if(present(dxiondlnT))then
-    dxiondlnT(1:4) = dxdarg(1:4) &
-               * (1d0/width(1:4)-2d0*dargdQ(1:4)) &
-               * (iln10/T)
+    dargdlnT(1) = 3d0-cvmol(lnT)+theta(1)*ilnT
+    dargdlnT(2:4) = 1.5d0+theta(2:4)*ilnT
+
+    dxiondlnT(1:4) = dxdarg(1:4)*dargdlnT(1:4)*ilnT
    end if
 
    if(present(dxiondlnd))then
-    if(logd>-14d0)then
-     dxiondlnd(1:4) = dxdarg(1:4)*dargdQ(1:4)*iln10
-    else
-     dxiondlnd(1:4) = 0d0
-    end if
+    dxiondlnd(1:4) = -dxdarg(1:4)
    end if
 
   end if
@@ -206,17 +241,32 @@ contains
   real(8),intent(in):: lnT,xion(1:4),q(1:4),X,Y
   real(8):: dcveff,Xmol
 
-  dcveff = 1.5d0*( X*xion(1)*q(2) + 0.25d0*Y*(q(3)+q(4)) )
+  dcveff = 1.5d0*( (0.5d0*q(1)+q(2))*X + 0.25d0*(q(3)+q(4))*Y )
 
-  if(xion(1)<1d0)then
-   Xmol = (1d0-xion(1))*X
+  Xmol = (1d0-xion(1))*X
+
+  if(Xmol>0d0.or.q(1)/=0d0)then
 
    dcveff = dcveff &
-          + X*q(1)*(1.5d0*(1d0+xion(2))-0.5d0*cvmol(lnT)) &
+          - 0.5d0*X*q(1)*(cvmol(lnT)-1.5d0) &
           + 0.5d0*Xmol*dcvmoldlnT(lnT)
+
   end if
 
  end function get_dcveffdlnT
+
+! ***************************************************************************
+ pure function get_dcveffdlnd(lnT,xion,q,X,Y) result(dcveff)
+  real(8),intent(in):: lnT,xion(1:4),q(1:4),X,Y
+  real(8):: dcveff
+
+  dcveff = 1.5d0*( (0.5d0*q(1)+q(2))*X + 0.25d0*(q(3)+q(4))*Y )
+
+  if(q(1)/=0d0)then
+   dcveff = dcveff - 0.5d0*X*q(1)*(cvmol(lnT)-1.5d0)
+  end if
+
+ end function get_dcveffdlnd
 
 ! ***************************************************************************
  pure subroutine get_erec_cveff(logd,T,X,Y,erec,cveff,derecdT,dcveffdlnT)
@@ -226,9 +276,6 @@ contains
   real(8),intent(out),optional:: derecdT, dcveffdlnT
   real(8),dimension(1:4):: e, xi, zi
   real(8):: lnT
-
-! CAUTION: This is only a poor man's way of implementing recombination energy.
-!          It only should be used for -8<logQ<-3.5 where logQ=logrho-2logT+12.
 
   e(1) = eion(1)*X*0.5d0
   e(2) = eion(2)*X
@@ -257,7 +304,7 @@ contains
 
 ! ***************************************************************************
  pure function imurec1(xi,X,Y)
-! Compute mean molecular weight given ionisation fractions
+! Compute inverse mean molecular weight given ionisation fractions
   real(8),intent(in):: xi(1:4),X,Y
   real(8):: imurec1
 
@@ -267,7 +314,7 @@ contains
 
 ! ***************************************************************************
  pure subroutine get_imurec(logd,T,X,Y,imurec,dimurecdlnT,dimurecdlnd)
-! PURPOSE: Get the mean molecular weight for partially ionised plasma
+! PURPOSE: Get inverse mean molecular weight for partially ionised plasma
   real(8),intent(in):: logd,T,X,Y
   real(8),intent(out):: imurec
   real(8),intent(out),optional:: dimurecdlnT,dimurecdlnd
@@ -301,9 +348,6 @@ contains
   real(8),dimension(1:4):: e, xi
   real(8):: get_erec
 
-! CAUTION: This is only a poor man's way of implementing recombination energy.
-!          It only should be used for -3.5<logQ<-6 where logQ=logrho-2logT+12.
-
   e(1) = eion(1)*X*0.5d0
   e(2) = eion(2)*X
   e(3) = eion(3)*Y*0.25d0
@@ -315,5 +359,45 @@ contains
 
   return
  end function get_erec
+
+! ***************************************************************************
+ pure subroutine eval_maxwell_relation(logd,T,X,Y,lhs,rhs,err,relerr)
+! PURPOSE: Evaluate the Maxwell relation
+!          du/dlnrho = (P-dP/dlnT)/rho
+  real(8),intent(in):: logd,T,X,Y
+  real(8),intent(out):: lhs,rhs,err,relerr
+  real(8),dimension(1:4):: xi,zi,zid,e
+  real(8):: derecdlnd,dcveffdlnd,dimurecdlnT
+
+  call get_xion(logd,T,Y,xi,dxiondlnT=zi,dxiondlnd=zid)
+
+! Recombination energy coefficients
+  e(1) = eion(1)*X*0.5d0
+  e(2) = eion(2)*X
+  e(3) = eion(3)*Y*0.25d0
+  e(4) = eion(4)*Y*0.25d0
+
+! Density derivative of recombination energy
+  derecdlnd = sum(e(1:4)*zid(1:4))
+
+! Density derivative of thermal energy coefficient
+  dcveffdlnd = get_dcveffdlnd(log(T),xi,zid,X,Y)
+
+! Temperature derivative of inverse molecular weight
+  dimurecdlnT = T*( (0.5d0*zi(1)+zi(2))*X &
+                 + 0.25d0*(zi(3)+zi(4))*Y )
+
+! Evaluate the two sides of the Maxwell relation
+! Both sides are normalized by Rgas*T
+  lhs = dcveffdlnd+derecdlnd/(Rgas_ion*T)
+  rhs = -dimurecdlnT
+
+! Dimensionless signed residual
+  err = lhs - rhs
+
+! Relative discrepancy between the two sides
+  relerr = abs(lhs-rhs)/max(abs(lhs),abs(rhs),tiny(1d0))
+
+ end subroutine eval_maxwell_relation
 
 end module ionization_mod

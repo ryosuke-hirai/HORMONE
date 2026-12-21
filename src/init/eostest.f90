@@ -24,6 +24,7 @@ subroutine eostest
  real(8):: T3, p3, p4, d2, S, T4
  real(8):: rerrp1,rerrp2,rerrp3,rerrT1,rerrT2,rerrd1
  real(8):: gamma1, erad, prad
+ real(8):: lhs,rhs, maxwellerr, maxwellrelerr
  integer:: j,k, iie, jje, kke, ierr, ui
  character(len=100):: form1
 
@@ -182,14 +183,14 @@ subroutine eostest
  call ionization_setup
  rerrp1=0d0;rerrp2=0d0;rerrT1=0d0;rerrT2=0d0;rerrd1=0d0
  open(newunit=ui,file='data/eostest_gasradrec.dat',status='replace')
- write(ui,'(2a5,20a23)')&
+ write(ui,'(2a5,99a23)')&
     'j','k','d','Q','e','X',&
     'mu_from_eos_e','mu_from_eos_p','mu_from_eos_p_cs',&
     'T_from_eos_e','T_from_eos_p','T_from_eos_p_cs',&
     'p_for_eos_e','p_from_eos_p','p_from_eos_p_cs',&
     'rel_error_for_eos_p','rel_error_for_eos_p_cs',&
     'rel_error_p_from_ds','entropy_from_dp','d_from_inventropy',&
-    'gamma1'
+    'gamma1','res_Maxwell'
 
  do k = 0, kke ! loop over T
   T0 = 10d0**(Ti+(Tf-Ti)/dble(kke)*dble(k))
@@ -221,12 +222,15 @@ subroutine eostest
    rerrT1 = max(rerrT1,abs(T/T0-1d0))
    rerrT2 = max(rerrT2,abs(T3/T0-1d0))
    rerrd1 = max(rerrd1,abs(d2/d-1d0))
-   write(ui,'(2i5,20(1PE23.15e2))')&
+
+   call eval_maxwell_relation(log(d),T,X,Y,lhs,rhs,maxwellerr,maxwellrelerr)
+
+   write(ui,'(2i5,99(1PE23.15e2))')&
     j,k,d,Q,e,X,&
     1d0/imu,1d0/imu2,1d0/imu3,&
     T,T2,T3,p,p2,p3,&
     p2/p-1d0,p3/p-1d0,&
-    p4/p-1d0,S,d2,gamma1
+    p4/p-1d0,S,d2,gamma1,maxwellrelerr
 
   end do
   write(ui,'()')
@@ -250,14 +254,14 @@ subroutine eostest
  call ionization_setup
  rerrp1=0d0;rerrp2=0d0;rerrT1=0d0;rerrT2=0d0;rerrd1=0d0
  open(newunit=ui,file='data/eostest_gasrec.dat',status='replace')
- write(ui,'(2a5,20a23)')&
+ write(ui,'(2a5,99a23)')&
     'j','k','d','Q','e','X',&
     'mu_from_eos_e','mu_from_eos_p','mu_from_eos_p_cs',&
     'T_from_eos_e','T_from_eos_p','T_from_eos_p_cs',&
     'p_for_eos_e','p_from_eos_p','p_from_eos_p_cs',&
     'rel_error_for_eos_p','rel_error_for_eos_p_cs',&
     'rel_error_p_from_ds','entropy_from_dp','d_from_inventropy',&
-    'gamma1'
+    'gamma1','res_Maxwell'
 
  do k = 0, kke ! loop over T
   T0 = 10d0**(Ti+(Tf-Ti)/dble(kke)*dble(k))
@@ -289,12 +293,15 @@ subroutine eostest
    rerrT1 = max(rerrT1,abs(T/T0-1d0))
    rerrT2 = max(rerrT2,abs(T3/T0-1d0))
    rerrd1 = max(rerrd1,abs(d2/d-1d0))
-   write(ui,'(2i5,20(1PE23.15e2))')&
+
+   call eval_maxwell_relation(log(d),T,X,Y,lhs,rhs,maxwellerr,maxwellrelerr)
+
+   write(ui,'(2i5,99(1PE23.15e2))')&
     j,k,d,Q,e+erad,X,&
     1d0/imu,1d0/imu2,1d0/imu3,&
     T,T2,T3,p,p2,p3,&
     p2/p-1d0,p3/p-1d0,&
-    p4/p-1d0,S,d2,gamma1
+    p4/p-1d0,S,d2,gamma1,maxwellrelerr
 
   end do
   write(ui,'()')
@@ -319,14 +326,14 @@ subroutine eostest
  eion(1:2) = 0d0
  rerrp1=0d0;rerrp2=0d0;rerrT1=0d0;rerrT2=0d0;rerrd1=0d0
  open(newunit=ui,file='data/eostest_gasradherec.dat',status='replace')
- write(ui,'(2a5,20a23)')&
+ write(ui,'(2a5,99a23)')&
     'j','k','d','Q','e','X',&
     'mu_from_eos_e','mu_from_eos_p','mu_from_eos_p_cs',&
     'T_from_eos_e','T_from_eos_p','T_from_eos_p_cs',&
     'p_for_eos_e','p_from_eos_p','p_from_eos_p_cs',&
     'rel_error_for_eos_p','rel_error_for_eos_p_cs',&
     'rel_error_p_from_ds','entropy_from_dp','d_from_inventropy',&
-    'gamma1'
+    'gamma1','res_Maxwell'
 
  do k = 0, kke ! loop over T
   T0 = 10d0**(Ti+(Tf-Ti)/dble(kke)*dble(k))
@@ -359,12 +366,15 @@ subroutine eostest
    rerrT1 = max(rerrT1,abs(T/T0-1d0))
    rerrT2 = max(rerrT2,abs(T3/T0-1d0))
    rerrd1 = max(rerrd1,abs(d2/d-1d0))
-   write(ui,'(2i5,20(1PE23.15e2))')&
+
+   call eval_maxwell_relation(log(d),T,X,Y,lhs,rhs,maxwellerr,maxwellrelerr)
+
+   write(ui,'(2i5,99(1PE23.15e2))')&
     j,k,d,Q,e,X,&
     1d0/imu,1d0/imu2,1d0/imu3,&
     T,T2,T3,p,p2,p3,&
     p2/p-1d0,p3/p-1d0,&
-    p4/p-1d0,S,d2,gamma1
+    p4/p-1d0,S,d2,gamma1,maxwellrelerr
 
   end do
   write(ui,'()')

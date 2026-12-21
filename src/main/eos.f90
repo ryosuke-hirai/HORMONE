@@ -63,7 +63,7 @@ subroutine getT_from_de(d,eint,T,imu,X,Y,erec_out)
     Tdot = 0d0
    end if
    if(abs(corr)<eoserr*T)exit
-   if(abs(resid)<=2d0*spacing(eint))exit
+   if(abs(resid)<=4d0*spacing(eint))exit
    if(n> 50)dt=0.5d0
    if(n>100)dt=0.25d0
   end do
@@ -96,7 +96,7 @@ subroutine getT_from_de(d,eint,T,imu,X,Y,erec_out)
     Tdot = 0d0
    end if
    if(abs(corr)<eoserr*T)exit
-   if(abs(resid)<=2d0*spacing(eint))exit
+   if(abs(resid)<=4d0*spacing(eint))exit
    if(n>50)dt=0.5d0
    if(n>100)dt=0.25d0
   end do
