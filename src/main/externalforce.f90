@@ -151,15 +151,15 @@ subroutine frame_force(atot)
   end do
 !$omp end parallel do
 
- case(2) ! spherical coordinates 
+ case(2) ! spherical coordinates
 !$omp parallel do private(i,j,k,aframe,a_cent,a_cori,rframe_acc,vcar) collapse(3)
   do k = ks, ke
    do j = js, je
     do i = is, ie
-! Compute the centrifugal and Coriolis forces on cart grid
+! Compute the centrifugal and Coriolis forces on Cartesian grid
      call get_vcar(car_x(:,i,j,k),x3(k),v1(i,j,k),v2(i,j,k),v3(i,j,k),vcar)
      a_cent = -cross(frame_omega,cross(frame_omega,car_x(:,i,j,k)))
-     a_cori = -2*cross(frame_omega,vcar(:))
+     a_cori = -2d0*cross(frame_omega,vcar(:))
      rframe_acc = a_cent + a_cori
      call get_vpol(car_x(:,i,j,k),x3(k),frame_acc + rframe_acc,aframe(1),aframe(2),aframe(3))
      atot(1:3,i,j,k) = atot(1:3,i,j,k) + aframe(1:3)

@@ -232,7 +232,8 @@ subroutine tools
   end if
   dtg_unit = minval(dtg)
   call allreduce_mpi('min',dtg_unit)
- end if 
+ end if
+
 return
 end subroutine tools
 
