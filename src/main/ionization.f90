@@ -117,7 +117,7 @@ contains
 ! **************************************************************************
  subroutine ionization_setup(Rgas)
 ! PURPOSE: Set up all fitting coefficients
-!          Option to supply the gas constant by the user for consistency
+!          Gas constant must be supplied by the user for consistency
   real(8),intent(in),optional:: Rgas
 
   if(allocated(eion))return ! skip if already called
