@@ -187,7 +187,7 @@ subroutine tools
  Cv = Rgas/(gamma-1d0) ! frequently used factor for egas
  imu(is-2:ie+2,js-2:je+2,ks-2:ke+2) = 1d0/muconst
 
- if(eostype==2) call ionization_setup
+ if(eostype==2) call ionization_setup(Rgas)
 
 ! Set cooling parameters %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
  if(include_cooling) call cooling_setup
