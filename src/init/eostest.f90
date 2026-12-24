@@ -223,7 +223,7 @@ subroutine eostest
    rerrT2 = max(rerrT2,abs(T3/T0-1d0))
    rerrd1 = max(rerrd1,abs(d2/d-1d0))
 
-   call eval_maxwell_relation(log(d),T,X,Y,lhs,rhs,maxwellerr,maxwellrelerr)
+   call eval_maxwell_relation(log10(d),T,X,Y,lhs,rhs,maxwellerr,maxwellrelerr)
 
    write(ui,'(2i5,99(1PE23.15e2))')&
     j,k,d,Q,e,X,&
@@ -294,7 +294,7 @@ subroutine eostest
    rerrT2 = max(rerrT2,abs(T3/T0-1d0))
    rerrd1 = max(rerrd1,abs(d2/d-1d0))
 
-   call eval_maxwell_relation(log(d),T,X,Y,lhs,rhs,maxwellerr,maxwellrelerr)
+   call eval_maxwell_relation(log10(d),T,X,Y,lhs,rhs,maxwellerr,maxwellrelerr)
 
    write(ui,'(2i5,99(1PE23.15e2))')&
     j,k,d,Q,e+erad,X,&
@@ -367,7 +367,8 @@ subroutine eostest
    rerrT2 = max(rerrT2,abs(T3/T0-1d0))
    rerrd1 = max(rerrd1,abs(d2/d-1d0))
 
-   call eval_maxwell_relation(log(d),T,X,Y,lhs,rhs,maxwellerr,maxwellrelerr)
+! This EoS is not meant to be thermodynamically consistent...
+   call eval_maxwell_relation(log10(d),T,X,Y,lhs,rhs,maxwellerr,maxwellrelerr)
 
    write(ui,'(2i5,99(1PE23.15e2))')&
     j,k,d,Q,e,X,&
